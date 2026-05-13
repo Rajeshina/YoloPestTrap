@@ -1,0 +1,23 @@
+[Unit]
+Description=YoloPestTrap Detection Engine (YOLOv8 nano)
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/pest_trap
+ExecStart=/usr/bin/python3 -u detection/detection_main.py
+Restart=on-failure
+RestartSec=10
+StandardOutput=append:/home/pi/pest_trap/logs/detection.log
+StandardError=append:/home/pi/pest_trap/logs/detection.log
+Environment=PYTHONUNBUFFERED=1
+
+# Resource limits — keep detection engine from starving the system
+# Nice=10 means lower scheduling priority than interactive tasks
+Nice=10
+CPUSchedulingPolicy=batch
+
+[Install]
+WantedBy=multi-user.target

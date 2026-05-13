@@ -1,0 +1,17 @@
+# YoloPestTrap — Python Dependencies
+
+# ── Core detection ────────────────────────────────────────────
+ultralytics>=8.0.0          # YOLOv8 (nano model inference)
+opencv-python-headless>=4.8 # Frame capture/save — headless (no GUI)
+picamera2>=0.3.12            # Raspberry Pi camera interface
+
+# ── Web server ────────────────────────────────────────────────
+fastapi>=0.110.0
+uvicorn[standard]>=0.29.0   # ASGI server — lightweight
+psutil>=5.9.0               # Process/system metrics
+
+# ── Config ────────────────────────────────────────────────────
+pyyaml>=6.0
+
+# ── Deployment (local machine only) ──────────────────────────
+paramiko>=3.4.0             # SSH client

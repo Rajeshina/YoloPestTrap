@@ -1,0 +1,15 @@
+.env
+config/deploy.yaml
+images/
+database/
+logs/
+train/weights/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.venv/
+venv/
+*.db
+*.db-wal
+*.db-shm

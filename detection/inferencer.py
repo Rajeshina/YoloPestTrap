@@ -1,0 +1,151 @@
+"""
+detection/inferencer.py
+------------------------
+YOLOv8 nano inference wrapper.  Loads the model once and exposes a
+single `infer(frame)` method that returns a list of DetectionResult.
+
+Model weights are loaded from train/weights/best.pt (configured via
+config.yaml → inference.model_path).
+"""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+from typing import List, Optional
+
+import cv2
+import numpy as np
+
+logger = logging.getLogger(__name__)
+
+try:
+    from ultralytics import YOLO
+    _YOLO_AVAILABLE = True
+except ImportError:
+    _YOLO_AVAILABLE = False
+    logger.warning("ultralytics not available — inferencer will use SIMULATION mode.")
+
+
+@dataclass
+class DetectionResult:
+    label: str
+    confidence: float
+    bbox: tuple[int, int, int, int]   # x1, y1, x2, y2
+    cropped: Optional[np.ndarray]     # BGR crop of the detected region
+
+
+class Inferencer:
+    """
+    Wraps a YOLOv8 nano model.
+
+    Usage::
+
+        inf = Inferencer(cfg.inference)
+        for frame in camera.stream():
+            results = inf.infer(frame)
+            for r in results:
+                print(r.label, r.confidence)
+    """
+
+    def __init__(self, cfg) -> None:
+        self._cfg = cfg
+        self._model = None
+        self._frame_counter = 0
+        self._load_model()
+
+    # ------------------------------------------------------------------
+    # Public API
+    # ------------------------------------------------------------------
+
+    def infer(self, frame: np.ndarray) -> List[DetectionResult]:
+        """
+        Run inference on a BGR frame.  Skips frames based on
+        inference_every_n_frames to reduce CPU load.
+
+        Returns an empty list for skipped frames or when no objects detected.
+        """
+        self._frame_counter += 1
+        if self._frame_counter % self._cfg.inference_every_n_frames != 0:
+            return []
+
+        if not _YOLO_AVAILABLE or self._model is None:
+            return self._simulate()
+
+        try:
+            results = self._model.predict(
+                source=frame,
+                conf=self._cfg.confidence_threshold,
+                iou=self._cfg.iou_threshold,
+                verbose=False,
+                device="cpu",
+            )
+        except Exception as exc:
+            logger.error("YOLO inference error: %s", exc)
+            return []
+
+        return self._parse_results(frame, results)
+
+    # ------------------------------------------------------------------
+    # Internal
+    # ------------------------------------------------------------------
+
+    def _load_model(self) -> None:
+        if not _YOLO_AVAILABLE:
+            logger.info("Skipping model load — ultralytics not installed.")
+            return
+
+        model_path = self._cfg.abs_model_path
+        if not model_path.exists():
+            logger.error(
+                "Model not found at %s. "
+                "Run `yolo train` first or check config.yaml → inference.model_path.",
+                model_path,
+            )
+            return
+
+        logger.info("Loading YOLOv8 model from %s", model_path)
+        self._model = YOLO(str(model_path))
+        logger.info("Model loaded successfully.")
+
+    def _parse_results(self, frame: np.ndarray, results) -> List[DetectionResult]:
+        detections: List[DetectionResult] = []
+
+        for result in results:
+            if result.boxes is None:
+                continue
+            for box in result.boxes:
+                cls_id = int(box.cls[0])
+                conf = float(box.conf[0])
+                x1, y1, x2, y2 = map(int, box.xyxy[0].tolist())
+
+                # Map class index to label
+                labels = self._cfg.class_labels
+                label = labels[cls_id] if cls_id < len(labels) else f"class_{cls_id}"
+
+                # Crop the detected region
+                crop = frame[max(0, y1):y2, max(0, x1):x2]
+                if crop.size == 0:
+                    crop = frame  # fallback to full frame
+
+                detections.append(
+                    DetectionResult(
+                        label=label,
+                        confidence=conf,
+                        bbox=(x1, y1, x2, y2),
+                        cropped=crop,
+                    )
+                )
+
+        return detections
+
+    @staticmethod
+    def _simulate() -> List[DetectionResult]:
+        """Return a random fake detection for off-Pi testing."""
+        import random
+        if random.random() < 0.3:  # 30 % chance of a detection
+            label = random.choice(["good", "bad"])
+            conf = random.uniform(0.65, 0.98)
+            fake_frame = np.zeros((100, 100, 3), dtype=np.uint8)
+            return [DetectionResult(label=label, confidence=conf, bbox=(0, 0, 100, 100), cropped=fake_frame)]
+        return []

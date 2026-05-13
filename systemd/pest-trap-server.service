@@ -1,0 +1,21 @@
+[Unit]
+Description=YoloPestTrap Monitoring Web Server
+After=network.target pest-trap-detection.service
+Wants=network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/pest_trap
+ExecStart=/usr/bin/python3 -m server.main
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:/home/pi/pest_trap/logs/server.log
+StandardError=append:/home/pi/pest_trap/logs/server.log
+Environment=PYTHONUNBUFFERED=1
+
+# Web server doesn't need high priority — very low CPU
+Nice=15
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,151 @@
+"""
+server/main.py
+---------------
+FastAPI application for the YoloPestTrap monitoring dashboard.
+
+Runs independently from the detection engine.  Never writes to the DB.
+Start via:
+    python -m server.main
+Or via systemd (see systemd/pest-trap-server.service).
+"""
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+# Allow running from project root
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_PROJECT_ROOT))
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
+
+from config.config_loader import get_config
+from server.db_reader import get_recent, get_summary
+from server.routes.status import build_status_response
+
+cfg = get_config()
+
+app = FastAPI(
+    title="YoloPestTrap Monitor",
+    description="Lightweight monitoring dashboard for the pest detection engine.",
+    version="1.0.0",
+    docs_url="/docs",
+)
+
+# ---------------------------------------------------------------------------
+# Static files
+# ---------------------------------------------------------------------------
+_STATIC = Path(__file__).parent / "static"
+app.mount("/static", StaticFiles(directory=str(_STATIC)), name="static")
+
+
+# ---------------------------------------------------------------------------
+# Dashboard root
+# ---------------------------------------------------------------------------
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+async def dashboard():
+    return (_STATIC / "index.html").read_text()
+
+
+# ---------------------------------------------------------------------------
+# API — Status
+# ---------------------------------------------------------------------------
+
+@app.get("/api/status", tags=["monitoring"])
+async def api_status():
+    """
+    Returns detection process status, CPU/RAM usage, disk usage for images.
+    Uses `psutil` + `ps` fallback — zero impact on the detection process.
+    """
+    return build_status_response(
+        process_name=cfg.detection_process_name,
+        image_dir=cfg.storage.image_dir,
+        max_gb=cfg.storage.max_image_gb,
+    )
+
+
+# ---------------------------------------------------------------------------
+# API — Stats
+# ---------------------------------------------------------------------------
+
+@app.get("/api/stats", tags=["data"])
+async def api_stats():
+    """Total detections, per-label counts, today's count, hourly trend."""
+    return get_summary(cfg.storage.db_path)
+
+
+@app.get("/api/recent", tags=["data"])
+async def api_recent(limit: int = Query(default=20, ge=1, le=200)):
+    """Most recent N detection records."""
+    return {"detections": get_recent(cfg.storage.db_path, limit=limit)}
+
+
+# ---------------------------------------------------------------------------
+# API — Logs
+# ---------------------------------------------------------------------------
+
+@app.get("/api/logs", tags=["debugging"])
+async def api_logs(lines: int = Query(default=cfg.server.default_log_lines, ge=10, le=500)):
+    """
+    Return the last N lines from detection.log.
+    Uses `tail` for minimal memory use — never loads the whole file.
+    """
+    log_file = Path(cfg.storage.log_dir) / "detection.log"
+    if not log_file.exists():
+        return {"lines": [], "warning": "Log file not found yet."}
+    try:
+        result = subprocess.run(
+            ["tail", "-n", str(lines), str(log_file)],
+            capture_output=True, text=True, timeout=3,
+        )
+        return {"lines": result.stdout.splitlines()}
+    except Exception as exc:
+        return {"lines": [], "error": str(exc)}
+
+
+# ---------------------------------------------------------------------------
+# API — Images
+# ---------------------------------------------------------------------------
+
+@app.get("/api/images", tags=["data"])
+async def api_image_list(limit: int = Query(default=30, ge=1, le=200)):
+    """List the most recent image filenames in the images folder."""
+    img_dir = Path(cfg.storage.image_dir)
+    if not img_dir.exists():
+        return {"images": []}
+    files = sorted(
+        [f.name for f in img_dir.iterdir() if f.is_file() and f.suffix.lower() in {".jpg", ".jpeg", ".png"}],
+        reverse=True,
+    )[:limit]
+    return {"images": files}
+
+
+@app.get("/api/images/{filename}", tags=["data"])
+async def api_image_file(filename: str):
+    """Serve a single detection image by filename."""
+    # Security: reject any path traversal attempts
+    if "/" in filename or "\\" in filename or ".." in filename:
+        raise HTTPException(status_code=400, detail="Invalid filename.")
+    img_path = Path(cfg.storage.image_dir) / filename
+    if not img_path.exists():
+        raise HTTPException(status_code=404, detail="Image not found.")
+    return FileResponse(str(img_path))
+
+
+# ---------------------------------------------------------------------------
+# Entrypoint
+# ---------------------------------------------------------------------------
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(
+        "server.main:app",
+        host=cfg.server.host,
+        port=cfg.server.port,
+        reload=False,
+        log_level="warning",   # keep server logs minimal
+    )
