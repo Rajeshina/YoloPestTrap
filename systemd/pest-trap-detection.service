@@ -5,13 +5,13 @@ Wants=network.target
 
 [Service]
 Type=simple
-User=pi
-WorkingDirectory=/home/pi/pest_trap
-ExecStart=/usr/bin/python3 -u detection/detection_main.py
+User=admin
+WorkingDirectory=/home/admin/pest_trap
+ExecStart=/home/admin/pest_trap/venv/bin/python3 -u detection/detection_main.py
 Restart=on-failure
 RestartSec=10
-StandardOutput=append:/home/pi/pest_trap/logs/detection.log
-StandardError=append:/home/pi/pest_trap/logs/detection.log
+StandardOutput=append:/home/admin/pest_trap/logs/detection.log
+StandardError=append:/home/admin/pest_trap/logs/detection.log
 Environment=PYTHONUNBUFFERED=1
 
 # Resource limits — keep detection engine from starving the system

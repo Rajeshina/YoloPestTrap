@@ -14,7 +14,7 @@ camera:
 inference:
   # YOLOv8 nano trained weights — output of `yolo train` run
   # Standard path: train/weights/best.pt
-  model_path: train/weights/best.pt
+  model_path: train/best.pt
   confidence_threshold: 0.60
   iou_threshold: 0.45
   # Class labels in training order (index 0, 1, ...)
@@ -26,17 +26,17 @@ inference:
   use_gpu: false
 
 storage:
-  base_dir: /home/pi/pest_trap
-  image_dir: /home/pi/pest_trap/images
-  db_path: /home/pi/pest_trap/database/pest_trap.db
-  log_dir: /home/pi/pest_trap/logs
+  base_dir: /home/admin/pest_trap
+  image_dir: /home/admin/pest_trap/images
+  db_path: /home/admin/pest_trap/database/pest_trap.db
+  log_dir: /home/admin/pest_trap/logs
   max_image_gb: 5.0
   # Keep images even after cleanup threshold if observability is on
   observability_mode: false
 
 server:
   host: 0.0.0.0
-  port: 8000
+  port: 8085
   default_log_lines: 100
 
 detection_process_name: detection_main.py

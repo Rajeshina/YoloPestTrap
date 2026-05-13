@@ -13,5 +13,3 @@ psutil>=5.9.0               # Process/system metrics
 # ── Config ────────────────────────────────────────────────────
 pyyaml>=6.0
 
-# ── Deployment (local machine only) ──────────────────────────
-paramiko>=3.4.0             # SSH client

@@ -16,7 +16,14 @@ set -euo pipefail
 
 # ── Configuration ────────────────────────────────────────────
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PYTHON_BIN="${PYTHON_BIN:-python3}"
+
+# Auto-detect local venv
+if [ -f "$PROJECT_DIR/venv/bin/python3" ]; then
+    PYTHON_BIN="$PROJECT_DIR/venv/bin/python3"
+else
+    PYTHON_BIN="python3"
+fi
+
 LOG_DIR="$PROJECT_DIR/logs"
 
 DETECTION_SCRIPT="$PROJECT_DIR/detection/detection_main.py"
@@ -72,7 +79,10 @@ start_detection() {
     return
   fi
   mkdir -p "$LOG_DIR"
-  info "Starting detection engine…"
+  echo -e "\n--- NEW START $(date) ---" >> "$DET_LOG"
+  echo "Using Python: $PYTHON_BIN" >> "$DET_LOG"
+  
+  info "Starting detection engine..."
   nohup "$PYTHON_BIN" -u "$DETECTION_SCRIPT" >> "$DET_LOG" 2>&1 &
   write_pid $! "$DET_PID_FILE"
   sleep 1
@@ -89,7 +99,10 @@ start_server() {
     return
   fi
   mkdir -p "$LOG_DIR"
-  info "Starting web server…"
+  echo -e "\n--- NEW START $(date) ---" >> "$WEB_LOG"
+  echo "Using Python: $PYTHON_BIN" >> "$WEB_LOG"
+
+  info "Starting web server..."
   # Run as python module so imports resolve correctly
   nohup "$PYTHON_BIN" -u -m "$WEBSERVER_MODULE" >> "$WEB_LOG" 2>&1 &
   write_pid $! "$WEB_PID_FILE"

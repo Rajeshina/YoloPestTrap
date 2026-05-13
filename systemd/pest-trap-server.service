@@ -5,13 +5,13 @@ Wants=network.target
 
 [Service]
 Type=simple
-User=pi
-WorkingDirectory=/home/pi/pest_trap
-ExecStart=/usr/bin/python3 -m server.main
+User=admin
+WorkingDirectory=/home/admin/pest_trap
+ExecStart=/home/admin/pest_trap/venv/bin/python3 -m server.main
 Restart=on-failure
 RestartSec=5
-StandardOutput=append:/home/pi/pest_trap/logs/server.log
-StandardError=append:/home/pi/pest_trap/logs/server.log
+StandardOutput=append:/home/admin/pest_trap/logs/server.log
+StandardError=append:/home/admin/pest_trap/logs/server.log
 Environment=PYTHONUNBUFFERED=1
 
 # Web server doesn't need high priority — very low CPU
