@@ -79,7 +79,8 @@ start_detection() {
     return
   fi
   mkdir -p "$LOG_DIR"
-  echo -e "\n--- NEW START $(date) ---" >> "$DET_LOG"
+  # Overwrite log for fresh start
+  echo "--- NEW START $(date) ---" > "$DET_LOG"
   echo "Using Python: $PYTHON_BIN" >> "$DET_LOG"
   
   info "Starting detection engine..."
@@ -99,11 +100,18 @@ start_server() {
     return
   fi
   mkdir -p "$LOG_DIR"
-  echo -e "\n--- NEW START $(date) ---" >> "$WEB_LOG"
+  
+  # Pre-flight check: Verify FastAPI is present in the venv
+  if ! "$PYTHON_BIN" -c "import fastapi" >/dev/null 2>&1; then
+    err "FastAPI not found in $PYTHON_BIN! venv might be corrupt."
+    return 1
+  fi
+
+  # Overwrite log for fresh start
+  echo "--- NEW START $(date) ---" > "$WEB_LOG"
   echo "Using Python: $PYTHON_BIN" >> "$WEB_LOG"
 
   info "Starting web server..."
-  # Run as python module so imports resolve correctly
   nohup "$PYTHON_BIN" -u -m "$WEBSERVER_MODULE" >> "$WEB_LOG" 2>&1 &
   write_pid $! "$WEB_PID_FILE"
   sleep 1

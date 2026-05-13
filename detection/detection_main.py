@@ -26,6 +26,9 @@ from pathlib import Path
 from types import FrameType
 from typing import Optional
 
+import cv2
+import numpy as np
+
 # ---------------------------------------------------------------------------
 # Allow running as `python detection/detection_main.py` from project root
 # ---------------------------------------------------------------------------
@@ -108,11 +111,40 @@ def run() -> None:
     camera = Camera(cfg.camera)
 
     # ----- Main loop -------------------------------------------------------
+    # Motion detection threshold (0.5% of total pixels changed)
+    total_pixels = cfg.camera.width * cfg.camera.height
+    motion_thresh_pixels = total_pixels * 0.005
+    prev_gray = None
+
     try:
         for frame in camera.stream():
             if _shutdown_requested:
                 break
 
+            # --- Cool Running Timer ---
+            # Sleep here to ensure we only check once every N seconds
+            time.sleep(cfg.inference.check_interval_seconds)
+
+            # 1. Ultra-fast Motion Detection (saves CPU)
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            gray = cv2.GaussianBlur(gray, (21, 21), 0)
+
+            if prev_gray is None:
+                prev_gray = gray
+                continue
+
+            frame_diff = cv2.absdiff(prev_gray, gray)
+            _, thresh = cv2.threshold(frame_diff, 25, 255, cv2.THRESH_BINARY)
+            changed_pixels = cv2.countNonZero(thresh)
+
+            # Always update prev_gray so we track moving objects properly
+            prev_gray = gray
+
+            if changed_pixels < motion_thresh_pixels:
+                # No movement detected, skip heavy YOLO inference
+                continue
+
+            # 2. Motion detected! Run YOLO
             detections = inferencer.infer(frame)
 
             for det in detections:

@@ -5,7 +5,7 @@
 camera:
   width: 600
   height: 400
-  fps: 5
+  fps: 3
   rotation: 0
   awb_mode: auto
   reconnect_delay: 5
@@ -21,8 +21,9 @@ inference:
   class_labels:
     - good
     - bad
-  # Run inference every Nth frame (reduces CPU load)
-  inference_every_n_frames: 3
+  # Force the system to sleep between checks (seconds)
+  # Excellent for slow-moving pests and ultra-cool CPU running
+  check_interval_seconds: 5.0
   use_gpu: false
 
 storage:

@@ -38,7 +38,7 @@ class InferenceConfig:
     confidence_threshold: float = 0.60
     iou_threshold: float = 0.45
     class_labels: List[str] = field(default_factory=lambda: ["good", "bad"])
-    inference_every_n_frames: int = 3
+    check_interval_seconds: float = 5.0
     use_gpu: bool = False
 
     @property

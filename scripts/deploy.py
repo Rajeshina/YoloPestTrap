@@ -197,8 +197,8 @@ def deploy(dry_run: bool = False, clean: bool = False) -> None:
     sftp_upload(client, remote)
 
     # 4. Install System & Python dependencies
-    print("  📦  Ensuring system dependencies (libcap-dev)...")
-    sudo_cmd = f"echo {password} | sudo -S apt-get install -y -q libcap-dev"
+    print("  📦  Ensuring system dependencies (libcap-dev, ufw)...")
+    sudo_cmd = f"echo {password} | sudo -S apt-get install -y -q libcap-dev ufw && echo {password} | sudo -S ufw allow {port}/tcp"
     ssh_exec(client, sudo_cmd)
 
     if clean:
@@ -206,8 +206,8 @@ def deploy(dry_run: bool = False, clean: bool = False) -> None:
         ssh_exec(client, f"rm -rf {remote}/venv")
 
     print("  📦  Checking virtual environment on Pi...")
-    # Only create venv if it doesn't exist
-    venv_cmd = f"[ -f {remote}/venv/bin/python3 ] || python3 -m venv {remote}/venv"
+    # Create venv with --system-site-packages so it inherits picamera2 from the OS
+    venv_cmd = f"[ -f {remote}/venv/bin/python3 ] || python3 -m venv --system-site-packages {remote}/venv"
     ssh_exec(client, venv_cmd)
     
     print("  📦  Syncing Python dependencies (pip)...")
