@@ -35,9 +35,12 @@ inference:
   # List of labels considered "bad bugs" (pests) that trigger the LED alert
   bad_bugs:
     - Aphids
+    - Bee
+    - Hover fly
+    - Lady bird beetle
+    - Liwssii
     - Tree borer
     - White fly
-    - bad
   # GPIO BCM pin connected to physical pin 16
   led_pin: 23
   # Duration in seconds for the LED indicator to glow upon detection
