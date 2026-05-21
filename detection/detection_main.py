@@ -153,19 +153,38 @@ def run() -> None:
                     last_yolo_time = current_time
 
                     detections = inferencer.infer(frame)
-                    for det in detections:
-                        # Save the image crop and database record for observability
-                        img_path = storage.save_image(det.cropped, det.label, det.confidence)
-                        insert_detection(cfg.storage.db_path, det.label, det.confidence, img_path)
-
-                        is_bad = det.label.lower() in [b.lower() for b in cfg.inference.bad_bugs]
-                        if is_bad:
-                            logger.info("🚨 BAD BUG DETECTED: %s (%.2f conf) — Storing crop and updating database", det.label.upper(), det.confidence)
-                            # Glow LED and log this behavior
+                    if detections:
+                        # Draw bounding boxes and labels for all detections on the full frame
+                        annotated_frame = inferencer.draw_predictions(frame, detections)
+                        
+                        # Downscale annotated frame to 1280 width to maintain 4:3 camera aspect ratio and look sharp
+                        target_width = 1280
+                        h, w = annotated_frame.shape[:2]
+                        target_height = int(h * (target_width / w))
+                        resized_frame = cv2.resize(annotated_frame, (target_width, target_height), interpolation=cv2.INTER_AREA)
+                        
+                        # Save the annotated frame once to disk
+                        primary_det = detections[0]
+                        img_path = storage.save_image(resized_frame, primary_det.label, primary_det.confidence)
+                        
+                        if img_path:
+                            # Insert database record for each detection pointing to the same image file
+                            for det in detections:
+                                insert_detection(cfg.storage.db_path, det.label, det.confidence, img_path)
+                        
+                        # Log detections and activate LED if any bad bug is found
+                        is_any_bad = any(det.label.lower() in [b.lower() for b in cfg.inference.bad_bugs] for det in detections)
+                        
+                        for det in detections:
+                            is_bad = det.label.lower() in [b.lower() for b in cfg.inference.bad_bugs]
+                            if is_bad:
+                                logger.info("🚨 BAD BUG DETECTED: %s (%.2f conf) — Storing annotated frame and updating database", det.label.upper(), det.confidence)
+                            else:
+                                logger.info("🟢 Good bug detected: %s (%.2f conf) — Storing annotated frame and updating database", det.label.upper(), det.confidence)
+                                
+                        if is_any_bad:
                             logger.info("💡 Activating LED alert (pin %d) for %.1f seconds", led_controller.pin, cfg.inference.led_glow_duration_seconds)
                             led_controller.glow_for_duration(cfg.inference.led_glow_duration_seconds)
-                        else:
-                            logger.info("🟢 Good bug detected: %s (%.2f conf) — Storing crop and updating database", det.label.upper(), det.confidence)
 
     except CameraError as exc:
         logger.critical("Unrecoverable camera error: %s", exc)

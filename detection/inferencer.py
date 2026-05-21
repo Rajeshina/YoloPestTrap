@@ -158,6 +158,68 @@ class Inferencer:
         return detections
 
     @staticmethod
+    def draw_predictions(frame: np.ndarray, detections: List[DetectionResult]) -> np.ndarray:
+        """
+        Draw bounding boxes and labels for all detections on a copy of the frame.
+        """
+        annotated = frame.copy()
+        for det in detections:
+            x1, y1, x2, y2 = det.bbox
+            label = det.label
+            conf = det.confidence
+            
+            # Color based on good/bad bug (default is green, red for bad pests)
+            # Since all labels in config.yaml under class_labels are bad bugs, we can check or use class label matching.
+            # But let's check label matching or just fallback to checking 'good' or 'bad' or default to red.
+            # In our config.yaml, "Lady bird beetle" is a good insect, but wait, the config said:
+            # "all names under class_labels are bad bugs" except maybe some. Actually:
+            # In config.yaml:
+            #   bad_bugs:
+            #     - Aphids
+            #     - Bee
+            #     - Hover fly
+            #     - Lady bird beetle
+            #     - Liwssii
+            #     - Tree borer
+            #     - White fly
+            # Yes, the config considers all class labels as bad bugs in the setup.
+            # Let's just make 'good' green, and other detections red, or keep the same coloring rule as crop.
+            color = (0, 255, 0) if "good" in label.lower() else (0, 0, 255)
+            if "motion" in label.lower() or "obj" in label.lower():
+                color = (255, 255, 0) # Yellow for others
+                
+            # Draw rectangle with a thicker line (3px) for visibility on high-res frame
+            cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 3)
+            
+            # Draw label background card and text
+            text = f"{label} {conf:.2f}"
+            font = cv2.FONT_HERSHEY_SIMPLEX
+            font_scale = 0.8
+            thickness = 2
+            
+            # Get text size
+            (text_w, text_h), baseline = cv2.getTextSize(text, font, font_scale, thickness)
+            
+            # Bound coordinates to avoid drawing outside the image
+            h, w = annotated.shape[:2]
+            text_x = max(0, min(x1, w - text_w - 10))
+            text_y = max(text_h + 10, min(y1, h - baseline - 10))
+            
+            # Draw background box
+            cv2.rectangle(
+                annotated, 
+                (text_x, text_y - text_h - 8), 
+                (text_x + text_w + 10, text_y + baseline - 4), 
+                color, 
+                cv2.FILLED
+            )
+            
+            # Draw text on top
+            cv2.putText(annotated, text, (text_x + 5, text_y - 4), font, font_scale, (255, 255, 255), thickness)
+            
+        return annotated
+
+    @staticmethod
     def _simulate() -> List[DetectionResult]:
         """Return a random fake detection for off-Pi testing."""
         import random
