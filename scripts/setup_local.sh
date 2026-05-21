@@ -23,4 +23,4 @@ chmod +x scripts/manage.sh
 chmod +x scripts/deploy.py
 
 echo "✅ Setup complete!"
-echo "🚀 To deploy, run: ./venv/bin/python scripts/deploy.py"
+echo "🚀 To deploy, run: python scripts/deploy.py"

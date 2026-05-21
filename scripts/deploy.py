@@ -24,7 +24,23 @@ import sys
 import time
 from pathlib import Path
 
-import paramiko
+try:
+    import paramiko
+except ImportError:
+    import subprocess
+    project_root = Path(__file__).resolve().parent.parent
+    venv_python = project_root / "venv" / "bin" / "python3"
+    if not venv_python.exists():
+        venv_python = project_root / "venv" / "bin" / "python"
+    if venv_python.exists() and sys.executable != str(venv_python):
+        if os.environ.get("_DEPLOY_NO_REEXEC") != "1":
+            env = os.environ.copy()
+            env["_DEPLOY_NO_REEXEC"] = "1"
+            sys.exit(subprocess.call([str(venv_python), __file__] + sys.argv[1:], env=env))
+    print("❌  paramiko not found. Please set up the local environment first by running:")
+    print("    ./scripts/setup_local.sh")
+    sys.exit(1)
+
 import yaml
 
 # ── Paths ────────────────────────────────────────────────────
@@ -221,14 +237,23 @@ def deploy(dry_run: bool = False, clean: bool = False) -> None:
     # 5. Set permissions
     ssh_exec(client, f"chmod +x {remote}/scripts/manage.sh")
 
-    # 6. Restart services
-    print("  🔄  Restarting services via manage.sh...")
-    ssh_exec(client, f"cd {remote} && ./scripts/manage.sh restart all", check=False)
+    # 6. Stop existing nohup/manage.sh processes to avoid duplicate camera access
+    print("  🧹  Stopping any non-systemd processes via manage.sh...")
+    ssh_exec(client, f"cd {remote} && ./scripts/manage.sh stop all", check=False)
 
-    print("  🔄  Updating & enabling Systemd services...")
-    systemd_cmd = f"echo {password} | sudo -S cp {remote}/systemd/*.service /etc/systemd/system/ && echo {password} | sudo -S systemctl daemon-reload && echo {password} | sudo -S systemctl enable pest-trap-detection pest-trap-server"
-    ssh_exec(client, systemd_cmd)
-    print(f"     {out}")
+    # 7. Update, enable & restart Systemd services
+    print("  🔄  Updating, enabling & restarting Systemd services...")
+    systemd_cmd = (
+        f"echo {password} | sudo -S cp {remote}/systemd/*.service /etc/systemd/system/ && "
+        f"echo {password} | sudo -S systemctl daemon-reload && "
+        f"echo {password} | sudo -S systemctl enable pest-trap-detection pest-trap-server && "
+        f"echo {password} | sudo -S systemctl restart pest-trap-detection pest-trap-server"
+    )
+    out_sys, err_sys = ssh_exec(client, systemd_cmd)
+    if out_sys:
+        print(f"     {out_sys}")
+    if err_sys:
+        print(f"  ⚠  {err_sys[:500]}")
 
     client.close()
 

@@ -113,7 +113,6 @@ def run() -> None:
     led_controller = LEDController(pin=cfg.inference.led_pin)
 
     # ----- Main loop -------------------------------------------------------
-    prev_gray = None
     last_check_time = 0.0
 
     try:
@@ -129,37 +128,21 @@ def run() -> None:
             
             last_check_time = current_time
 
-            # 2. Sensitive Motion Check
-            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            gray = cv2.GaussianBlur(gray, (21, 21), 0)
-
-            if prev_gray is None:
-                prev_gray = gray
-                continue
-
-            frame_diff = cv2.absdiff(prev_gray, gray)
-            _, thresh = cv2.threshold(frame_diff, 25, 255, cv2.THRESH_BINARY)
-            changed_pixels = cv2.countNonZero(thresh)
-            prev_gray = gray
-
-            if changed_pixels > cfg.inference.motion_sensitivity:
-                # 3. Motion Captured for observability
-                logger.info("MOTION (%d px) -> Saved", changed_pixels)
-                img_path = storage.save_image(frame, "motion", 1.0)
-                insert_detection(cfg.storage.db_path, "motion", 1.0, img_path)
-
-            # 4. YOLO Classification (Always run every second)
+            # 2. Direct YOLO Inference
             detections = inferencer.infer(frame)
             for det in detections:
+                # Save the image crop and database record for observability
                 img_path = storage.save_image(det.cropped, det.label, det.confidence)
                 insert_detection(cfg.storage.db_path, det.label, det.confidence, img_path)
-                logger.info("  └─ AI FOUND: %s (%.2f conf)", det.label.upper(), det.confidence)
-                
-                # Activate LED for bad bug detections
+
                 is_bad = det.label.lower() in [b.lower() for b in cfg.inference.bad_bugs]
                 if is_bad:
-                    logger.info("🚨 BAD BUG DETECTED (%s)! Activating LED alert.", det.label.upper())
+                    logger.info("🚨 BAD BUG DETECTED: %s (%.2f conf) — Storing crop and updating database", det.label.upper(), det.confidence)
+                    # Glow LED and log this behavior
+                    logger.info("💡 Activating LED alert (pin %d) for %.1f seconds", led_controller.pin, cfg.inference.led_glow_duration_seconds)
                     led_controller.glow_for_duration(cfg.inference.led_glow_duration_seconds)
+                else:
+                    logger.info("🟢 Good bug detected: %s (%.2f conf) — Storing crop and updating database", det.label.upper(), det.confidence)
 
     except CameraError as exc:
         logger.critical("Unrecoverable camera error: %s", exc)
