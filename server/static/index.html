@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=1.4">
+  <link rel="stylesheet" href="/static/style.css?v=1.5">
 </head>
 <body>
   <div class="layout">
@@ -40,8 +40,8 @@
           Logs
         </a>
         <a href="#model" class="nav-link" data-section="model">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-          Model Settings
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Settings
         </a>
       </nav>
 
@@ -199,9 +199,10 @@
         </div>
       </section>
 
-      <!-- ── Section: Model Settings ─────────────────────────── -->
+      <!-- ── Section: Settings ─────────────────────────── -->
       <section id="section-model" class="section">
-        <div class="card" style="max-width: 600px; margin: 0 auto;">
+        <!-- Card 1: Model Manager -->
+        <div class="card" style="max-width: 600px; margin: 0 auto 2rem auto;">
           <div class="card-header">
             <h2 class="card-title">YOLO Classification Model</h2>
           </div>
@@ -243,6 +244,43 @@
           
           <div class="upload-alert" id="upload-msg" style="display: none;"></div>
         </div>
+
+        <!-- Card 2: Detection Parameters -->
+        <div class="card" style="max-width: 600px; margin: 0 auto;">
+          <div class="card-header">
+            <h2 class="card-title">Detection Parameters</h2>
+          </div>
+          
+          <form id="config-form" class="config-form">
+            <div class="config-group">
+              <label for="config-fps" class="config-label">Camera Frame Rate (FPS)</label>
+              <input type="number" id="config-fps" class="config-input" min="1" max="60" required>
+              <span class="config-help">Controls how often the camera captures frames and checks for motion. (Recommended: 5-10)</span>
+            </div>
+
+            <div class="config-group">
+              <label for="config-sensitivity" class="config-label">Motion Sensitivity (pixels)</label>
+              <input type="number" id="config-sensitivity" class="config-input" min="10" max="100000" required>
+              <span class="config-help">Minimum changed pixels in the 320x240 preview frame to trigger YOLO. (Recommended: 100-500)</span>
+            </div>
+
+            <div class="config-group">
+              <label for="config-cooldown" class="config-label">YOLO Check Cooldown (seconds)</label>
+              <input type="number" id="config-cooldown" class="config-input" min="0.1" step="0.1" max="3600.0" required>
+              <span class="config-help">Minimum delay between YOLO runs during continuous motion to limit CPU usage.</span>
+            </div>
+
+            <div class="config-group">
+              <label for="config-confidence" class="config-label">YOLO Confidence Threshold</label>
+              <input type="number" id="config-confidence" class="config-input" min="0.01" step="0.01" max="1.0" required>
+              <span class="config-help">Minimum probability filter for bug detection boxes. (Range: 0.01 to 1.00)</span>
+            </div>
+
+            <button type="submit" class="btn btn-primary" id="save-config-btn">Save Settings</button>
+          </form>
+
+          <div class="upload-alert" id="config-msg" style="display: none; margin-top: 1.25rem;"></div>
+        </div>
       </section>
 
     </main>
@@ -255,6 +293,6 @@
     <p class="lightbox-caption" id="lightbox-caption"></p>
   </div>
 
-  <script src="/static/app.js?v=1.4"></script>
+  <script src="/static/app.js?v=1.5"></script>
 </body>
 </html>

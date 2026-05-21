@@ -82,6 +82,22 @@ class Camera:
         """Explicit shutdown — call on SIGTERM."""
         self._stop()
 
+    def update_fps(self) -> None:
+        """
+        Dynamically adjust camera frame rate on the fly if supported by the hardware.
+        """
+        if not _PICAMERA_AVAILABLE or self._picam is None:
+            return
+
+        try:
+            if hasattr(self._picam, "set_controls"):
+                self._picam.set_controls({"FrameRate": float(self._cfg.fps)})
+                logger.info("Camera FPS adjusted on the fly to %d", self._cfg.fps)
+            else:
+                logger.info("Camera object does not support set_controls. FPS update requires service restart.")
+        except Exception as e:
+            logger.warning("Could not adjust camera FPS dynamically: %s", e)
+
     # ------------------------------------------------------------------
     # Internal
     # ------------------------------------------------------------------

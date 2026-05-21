@@ -35,7 +35,7 @@ import numpy as np
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_PROJECT_ROOT))
 
-from config.config_loader import get_config
+from config.config_loader import get_config, reload_config_in_place
 from detection.camera import Camera, CameraError
 from detection.database import init_db, insert_detection
 from detection.inferencer import Inferencer
@@ -116,6 +116,9 @@ def run() -> None:
     prev_gray = None
     last_reload_check_time = 0.0
     last_yolo_time = 0.0
+    
+    config_file_path = Path(_PROJECT_ROOT) / "config" / "config.yaml"
+    last_config_mtime = config_file_path.stat().st_mtime if config_file_path.exists() else 0.0
 
     try:
         for frame in camera.stream():
@@ -124,9 +127,24 @@ def run() -> None:
 
             current_time = time.time()
 
-            # 1. Dynamic Model Reload Check (every 2 seconds)
+            # 1. Dynamic Model and Configuration Reload Check (every 2 seconds)
             if current_time - last_reload_check_time >= 2.0:
                 inferencer.check_for_reload()
+                
+                if config_file_path.exists():
+                    try:
+                        cfg_mtime = config_file_path.stat().st_mtime
+                        if cfg_mtime > last_config_mtime:
+                            logger.info("Configuration file change detected. Reloading in-place...")
+                            reload_config_in_place()
+                            camera.update_fps()
+                            last_config_mtime = cfg_mtime
+                            logger.info("Configuration reloaded. FPS: %d, Cooldown: %.2fs, Motion Sens: %d, Confidence: %.2f",
+                                        cfg.camera.fps, cfg.inference.check_interval_seconds,
+                                        cfg.inference.motion_sensitivity, cfg.inference.confidence_threshold)
+                    except Exception as e:
+                        logger.error("Error during config reload check: %s", e)
+                
                 last_reload_check_time = current_time
 
             # 2. Lightweight Motion Detection (on 320x240 frame)

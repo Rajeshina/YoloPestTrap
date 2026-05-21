@@ -21,10 +21,11 @@ sys.path.insert(0, str(_PROJECT_ROOT))
 from fastapi import FastAPI, HTTPException, Query, UploadFile, File
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 import shutil
 import os
 
-from config.config_loader import get_config
+from config.config_loader import get_config, reload_config_in_place
 from server.db_reader import get_recent, get_summary
 from server.routes.status import build_status_response
 
@@ -141,6 +142,76 @@ async def api_image_file(filename: str):
     if not img_path.exists():
         raise HTTPException(status_code=404, detail="Image not found.")
     return FileResponse(str(img_path))
+
+
+# ---------------------------------------------------------------------------
+# API — System Configuration
+# ---------------------------------------------------------------------------
+
+class ConfigUpdateSchema(BaseModel):
+    fps: int = Field(..., ge=1, le=60, description="Camera frames per second")
+    check_interval_seconds: float = Field(..., ge=0.1, le=3600.0, description="YOLO check cooldown in seconds")
+    motion_sensitivity: int = Field(..., ge=10, le=100000, description="Motion sensitivity (number of pixels changed)")
+    confidence_threshold: float = Field(..., ge=0.01, le=1.0, description="YOLO confidence threshold")
+
+
+@app.get("/api/config", tags=["configuration"])
+async def get_config_api():
+    """Get the current adjustable configuration parameters."""
+    return {
+        "fps": cfg.camera.fps,
+        "check_interval_seconds": cfg.inference.check_interval_seconds,
+        "motion_sensitivity": cfg.inference.motion_sensitivity,
+        "confidence_threshold": cfg.inference.confidence_threshold,
+    }
+
+
+@app.post("/api/config", tags=["configuration"])
+async def update_config_api(payload: ConfigUpdateSchema):
+    """
+    Update configuration parameters dynamically.
+    Writes changes back to config.yaml and reloads the server configuration in-place.
+    """
+    config_path = _PROJECT_ROOT / "config" / "config.yaml"
+    if not config_path.exists():
+        raise HTTPException(status_code=404, detail="config.yaml file not found.")
+
+    try:
+        # Load raw yaml to preserve non-adjustable settings
+        import yaml
+        with open(config_path, "r") as f:
+            raw = yaml.safe_load(f) or {}
+
+        # Update structures
+        if "camera" not in raw:
+            raw["camera"] = {}
+        raw["camera"]["fps"] = payload.fps
+
+        if "inference" not in raw:
+            raw["inference"] = {}
+        raw["inference"]["check_interval_seconds"] = payload.check_interval_seconds
+        raw["inference"]["motion_sensitivity"] = payload.motion_sensitivity
+        raw["inference"]["confidence_threshold"] = payload.confidence_threshold
+
+        # Write back to config.yaml
+        with open(config_path, "w") as f:
+            yaml.safe_dump(raw, f, default_flow_style=False, sort_keys=False)
+
+        # Reload in-place for the current process
+        reload_config_in_place()
+
+        return {
+            "status": "success",
+            "message": "Configuration updated successfully. Settings will reload automatically.",
+            "config": {
+                "fps": cfg.camera.fps,
+                "check_interval_seconds": cfg.inference.check_interval_seconds,
+                "motion_sensitivity": cfg.inference.motion_sensitivity,
+                "confidence_threshold": cfg.inference.confidence_threshold,
+            }
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to update config: {str(e)}")
 
 
 # ---------------------------------------------------------------------------

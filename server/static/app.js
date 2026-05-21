@@ -73,6 +73,14 @@ const els = {
   uploadProgressPercent: $('upload-progress-percent'),
   uploadProgressBar: $('upload-progress-bar'),
   uploadMsg:       $('upload-msg'),
+
+  // Settings Form
+  configForm:      $('config-form'),
+  configFps:       $('config-fps'),
+  configSensitivity: $('config-sensitivity'),
+  configCooldown:  $('config-cooldown'),
+  configConfidence: $('config-confidence'),
+  configMsg:       $('config-msg'),
 };
 
 // ── Navigation ────────────────────────────────────────────────
@@ -87,7 +95,7 @@ const sectionTitles = {
   overview: 'Overview',
   gallery:  'Detection Gallery',
   logs:     'System Logs',
-  model:    'Model Settings',
+  model:    'Settings',
 };
 
 let activeSection = 'overview';
@@ -308,6 +316,7 @@ async function refreshAll() {
   }
   if (activeSection === 'model') {
     tasks.push(updateModelInfo().catch(e => console.warn('model:', e)));
+    tasks.push(updateConfigFields().catch(e => console.warn('config:', e)));
   }
 
   await Promise.allSettled(tasks);
@@ -324,7 +333,10 @@ document.querySelectorAll('.nav-link').forEach(link => {
     const sec = link.dataset.section;
     if (sec === 'gallery') updateGallery().catch(console.warn);
     if (sec === 'logs')    updateLogs().catch(console.warn);
-    if (sec === 'model')   updateModelInfo().catch(console.warn);
+    if (sec === 'model') {
+      updateModelInfo().catch(console.warn);
+      updateConfigFields().catch(console.warn);
+    }
   });
 });
 
@@ -446,6 +458,69 @@ function showUploadAlert(text, type) {
   els.uploadMsg.textContent = text;
   els.uploadMsg.className = 'upload-alert upload-alert--' + type;
   els.uploadMsg.style.display = 'block';
+}
+
+// ── Config Parameters API ──────────────────────────────────────
+async function updateConfigFields() {
+  try {
+    const data = await apiFetch('/api/config');
+    if (els.configFps) els.configFps.value = data.fps;
+    if (els.configSensitivity) els.configSensitivity.value = data.motion_sensitivity;
+    if (els.configCooldown) els.configCooldown.value = data.check_interval_seconds;
+    if (els.configConfidence) els.configConfidence.value = data.confidence_threshold;
+  } catch (e) {
+    console.warn('config-get:', e);
+  }
+}
+
+// ── Settings Submit Handling ───────────────────────────────────
+if (els.configForm) {
+  els.configForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    
+    showConfigAlert('Saving settings...', 'success');
+    
+    const payload = {
+      fps: parseInt(els.configFps.value, 10),
+      motion_sensitivity: parseInt(els.configSensitivity.value, 10),
+      check_interval_seconds: parseFloat(els.configCooldown.value),
+      confidence_threshold: parseFloat(els.configConfidence.value)
+    };
+
+    try {
+      const res = await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      
+      const data = await res.json();
+      if (res.ok) {
+        showConfigAlert(data.message || 'Settings saved successfully!', 'success');
+        updateConfigFields();
+      } else {
+        showConfigAlert(data.detail || 'Failed to save settings.', 'error');
+      }
+    } catch (err) {
+      showConfigAlert('Network error occurred while saving settings.', 'error');
+      console.error(err);
+    }
+  });
+}
+
+function showConfigAlert(text, type) {
+  if (!els.configMsg) return;
+  els.configMsg.textContent = text;
+  els.configMsg.className = 'upload-alert upload-alert--' + type;
+  els.configMsg.style.display = 'block';
+  
+  if (type === 'success' && text !== 'Saving settings...') {
+    setTimeout(() => {
+      if (els.configMsg.textContent === text) {
+        els.configMsg.style.display = 'none';
+      }
+    }, 5000);
+  }
 }
 
 // ── Polling ───────────────────────────────────────────────────

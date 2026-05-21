@@ -140,3 +140,38 @@ def get_config() -> AppConfig:
     if _config is None:
         _config = load_config()
     return _config
+
+
+def reload_config_in_place() -> AppConfig:
+    """
+    Reload config.yaml and update the properties of the global singleton
+    _config in-place. This updates all other modules holding references
+    to the config without breaking their references.
+    """
+    global _config
+    if _config is None:
+        return get_config()
+
+    try:
+        new_cfg = load_config()
+        # Copy camera fields
+        for field_name in _config.camera.__dataclass_fields__:
+            setattr(_config.camera, field_name, getattr(new_cfg.camera, field_name))
+        # Copy inference fields
+        for field_name in _config.inference.__dataclass_fields__:
+            setattr(_config.inference, field_name, getattr(new_cfg.inference, field_name))
+        # Copy storage fields
+        for field_name in _config.storage.__dataclass_fields__:
+            setattr(_config.storage, field_name, getattr(new_cfg.storage, field_name))
+        # Copy server fields
+        for field_name in _config.server.__dataclass_fields__:
+            setattr(_config.server, field_name, getattr(new_cfg.server, field_name))
+            
+        # Copy root fields
+        _config.detection_process_name = new_cfg.detection_process_name
+        
+    except Exception as e:
+        import logging
+        logging.getLogger("config_loader").error("Failed to reload configuration file in-place: %s", e)
+        
+    return _config
