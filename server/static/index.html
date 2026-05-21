@@ -39,6 +39,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>
           Logs
         </a>
+        <a href="#model" class="nav-link" data-section="model">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+          Model Settings
+        </a>
       </nav>
 
       <div class="sidebar-footer">
@@ -192,6 +196,52 @@
         </div>
         <div class="log-viewer" id="log-viewer" aria-live="polite">
           <span class="log-placeholder">Waiting for logs…</span>
+        </div>
+      </section>
+
+      <!-- ── Section: Model Settings ─────────────────────────── -->
+      <section id="section-model" class="section">
+        <div class="card" style="max-width: 600px; margin: 0 auto;">
+          <div class="card-header">
+            <h2 class="card-title">YOLO Classification Model</h2>
+          </div>
+          
+          <div class="model-info-box">
+            <div class="model-info-row">
+              <span class="model-info-label">Active Model File:</span>
+              <span class="model-info-value" id="model-filename">Loading…</span>
+            </div>
+            <div class="model-info-row">
+              <span class="model-info-label">File Size:</span>
+              <span class="model-info-value" id="model-size">Loading…</span>
+            </div>
+            <div class="model-info-row">
+              <span class="model-info-label">Last Updated:</span>
+              <span class="model-info-value" id="model-modified">Loading…</span>
+            </div>
+          </div>
+
+          <div class="drop-zone" id="drop-zone">
+            <svg class="drop-zone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
+            </svg>
+            <p class="drop-zone-title">Drag & Drop your new model file here</p>
+            <p class="drop-zone-desc">Only PyTorch weights (<strong>.pt</strong>) file is supported.</p>
+            <button class="btn btn-ghost" id="browse-btn">Browse File</button>
+            <input type="file" id="model-file-input" accept=".pt" style="display: none;">
+          </div>
+
+          <div class="upload-progress-container" id="upload-progress-container" style="display: none;">
+            <div class="upload-progress-header">
+              <span id="upload-status-text">Uploading…</span>
+              <span id="upload-progress-percent">0%</span>
+            </div>
+            <div class="upload-progress-bar-bg">
+              <div class="upload-progress-bar-fill" id="upload-progress-bar"></div>
+            </div>
+          </div>
+          
+          <div class="upload-alert" id="upload-msg" style="display: none;"></div>
         </div>
       </section>
 

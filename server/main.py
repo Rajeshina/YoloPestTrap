@@ -18,9 +18,11 @@ from pathlib import Path
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_PROJECT_ROOT))
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, UploadFile, File
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
+import shutil
+import os
 
 from config.config_loader import get_config
 from server.db_reader import get_recent, get_summary
@@ -139,6 +141,81 @@ async def api_image_file(filename: str):
     if not img_path.exists():
         raise HTTPException(status_code=404, detail="Image not found.")
     return FileResponse(str(img_path))
+
+
+# ---------------------------------------------------------------------------
+# API — Model Configuration
+# ---------------------------------------------------------------------------
+
+@app.get("/api/model/info", tags=["configuration"])
+async def get_model_info():
+    """Get metadata about the currently loaded YOLO model."""
+    model_path = cfg.inference.abs_model_path
+    if not model_path.exists():
+        return {
+            "exists": False,
+            "filename": model_path.name,
+            "size_mb": 0.0,
+            "modified": "Never"
+        }
+    
+    stat = model_path.stat()
+    size_mb = stat.st_size / (1024 * 1024)
+    import datetime
+    modified_time = datetime.datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S")
+    
+    return {
+        "exists": True,
+        "filename": model_path.name,
+        "size_mb": round(size_mb, 2),
+        "modified": modified_time
+    }
+
+
+@app.post("/api/model/upload", tags=["configuration"])
+async def upload_model(file: UploadFile = File(...)):
+    """
+    Upload a new YOLO model (.pt) file.
+    Saves it atomically to the configured model path.
+    """
+    if not file.filename.endswith(".pt"):
+        raise HTTPException(status_code=400, detail="Only PyTorch model files (.pt) are supported.")
+    
+    model_path = cfg.inference.abs_model_path
+    model_path.parent.mkdir(parents=True, exist_ok=True)
+    
+    tmp_path = model_path.with_suffix(".pt.tmp")
+    
+    try:
+        # Write to a temporary file first (atomic write)
+        with tmp_path.open("wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+        
+        # Verify the file is not empty
+        if tmp_path.stat().st_size == 0:
+            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+            
+        # Atomically rename to best.pt
+        os.replace(tmp_path, model_path)
+        
+        # Remove any cached ONNX model to avoid mismatch
+        onnx_path = model_path.with_suffix(".onnx")
+        if onnx_path.exists():
+            try:
+                os.remove(onnx_path)
+            except Exception:
+                pass
+                
+        return {"status": "success", "message": "Model uploaded successfully. The detection engine will hot-reload it within 2 seconds."}
+    
+    except HTTPException:
+        if tmp_path.exists():
+            os.remove(tmp_path)
+        raise
+    except Exception as exc:
+        if tmp_path.exists():
+            os.remove(tmp_path)
+        raise HTTPException(status_code=500, detail=f"Failed to save model: {str(exc)}")
 
 
 # ---------------------------------------------------------------------------

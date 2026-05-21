@@ -123,13 +123,11 @@ class Camera:
             yield from self._synthetic_frames()
             return
 
-        frame_interval = 1.0 / max(self._cfg.fps, 1)
         while True:
             frame = self._picam.capture_array()
             if frame is None:
                 raise CameraError("capture_array() returned None — camera disconnected?")
             yield frame
-            time.sleep(frame_interval)
 
     @staticmethod
     def _synthetic_frames() -> Generator[np.ndarray, None, None]:

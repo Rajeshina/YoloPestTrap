@@ -26,11 +26,10 @@ inference:
     - Liwssii
     - Tree borer
     - White fly
-  # Faster check for better responsiveness (1 second)
-  check_interval_seconds: 1.0
-  # How many pixels must change to trigger a "motion" capture? 
-  # Lower = more sensitive. 500 is very sensitive.
-  motion_sensitivity: 500
+  # Faster check for better responsiveness (0.5 seconds)
+  check_interval_seconds: 0.5
+  # How many pixels must change in the downscaled 320x240 frame to trigger YOLO?
+  motion_sensitivity: 100
   use_gpu: false
   # List of labels considered "bad bugs" (pests) that trigger the LED alert
   bad_bugs:

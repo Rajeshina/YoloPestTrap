@@ -100,7 +100,22 @@ class Inferencer:
 
         logger.info("Loading YOLOv8 model from %s", model_path)
         self._model = YOLO(str(model_path))
-        logger.info("Model loaded successfully.")
+        self._last_loaded_mtime = model_path.stat().st_mtime
+        logger.info("Model loaded successfully. mtime: %s", self._last_loaded_mtime)
+
+    def check_for_reload(self) -> None:
+        if not _YOLO_AVAILABLE:
+            return
+        model_path = self._cfg.abs_model_path
+        if not model_path.exists():
+            return
+        try:
+            current_mtime = model_path.stat().st_mtime
+            if not hasattr(self, "_last_loaded_mtime") or current_mtime > self._last_loaded_mtime:
+                logger.info("YOLO model file change detected (new mtime: %s). Reloading model...", current_mtime)
+                self._load_model()
+        except Exception as e:
+            logger.error("Error during YOLO model reload check: %s", e)
 
     def _parse_results(self, frame: np.ndarray, results) -> List[DetectionResult]:
         detections: List[DetectionResult] = []

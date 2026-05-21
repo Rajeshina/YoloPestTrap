@@ -60,6 +60,19 @@ const els = {
   lightboxImg:   $('lightbox-img'),
   lightboxCap:   $('lightbox-caption'),
   lightboxClose: $('lightbox-close'),
+
+  // Model Settings
+  modelFilename:   $('model-filename'),
+  modelSize:       $('model-size'),
+  modelModified:   $('model-modified'),
+  dropZone:        $('drop-zone'),
+  browseBtn:       $('browse-btn'),
+  modelFileInput:  $('model-file-input'),
+  uploadProgressContainer: $('upload-progress-container'),
+  uploadStatusText: $('upload-status-text'),
+  uploadProgressPercent: $('upload-progress-percent'),
+  uploadProgressBar: $('upload-progress-bar'),
+  uploadMsg:       $('upload-msg'),
 };
 
 // ── Navigation ────────────────────────────────────────────────
@@ -67,12 +80,14 @@ const sections = {
   overview: $('section-overview'),
   gallery:  $('section-gallery'),
   logs:     $('section-logs'),
+  model:    $('section-model'),
 };
 
 const sectionTitles = {
   overview: 'Overview',
   gallery:  'Detection Gallery',
   logs:     'System Logs',
+  model:    'Model Settings',
 };
 
 let activeSection = 'overview';
@@ -291,6 +306,9 @@ async function refreshAll() {
   if (activeSection === 'logs') {
     tasks.push(updateLogs().catch(e => console.warn('logs:', e)));
   }
+  if (activeSection === 'model') {
+    tasks.push(updateModelInfo().catch(e => console.warn('model:', e)));
+  }
 
   await Promise.allSettled(tasks);
 
@@ -300,14 +318,135 @@ async function refreshAll() {
 
 els.refreshBtn.addEventListener('click', refreshAll);
 
-// Also refresh gallery/logs when switching to those sections
+// Also refresh sections when switching tabs
 document.querySelectorAll('.nav-link').forEach(link => {
   link.addEventListener('click', () => {
     const sec = link.dataset.section;
     if (sec === 'gallery') updateGallery().catch(console.warn);
     if (sec === 'logs')    updateLogs().catch(console.warn);
+    if (sec === 'model')   updateModelInfo().catch(console.warn);
   });
 });
+
+// ── Model Info API ────────────────────────────────────────────
+async function updateModelInfo() {
+  try {
+    const data = await apiFetch('/api/model/info');
+    els.modelFilename.textContent = data.filename || '—';
+    els.modelSize.textContent = data.exists ? `${data.size_mb.toFixed(2)} MB` : '—';
+    els.modelModified.textContent = data.modified || '—';
+  } catch (e) {
+    console.warn('model-info:', e);
+  }
+}
+
+// ── Model Upload Handling ─────────────────────────────────────
+if (els.dropZone && els.modelFileInput) {
+  // Prevent default drag behaviors
+  ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+    els.dropZone.addEventListener(eventName, e => {
+      e.preventDefault();
+      e.stopPropagation();
+    }, false);
+  });
+
+  // Highlight/unhighlight drop zone
+  ['dragenter', 'dragover'].forEach(eventName => {
+    els.dropZone.addEventListener(eventName, () => {
+      els.dropZone.classList.add('dragover');
+    }, false);
+  });
+
+  ['dragleave', 'drop'].forEach(eventName => {
+    els.dropZone.addEventListener(eventName, () => {
+      els.dropZone.classList.remove('dragover');
+    }, false);
+  });
+
+  // Handle dropped files
+  els.dropZone.addEventListener('drop', e => {
+    const dt = e.dataTransfer;
+    const files = dt.files;
+    if (files.length) {
+      handleModelUpload(files[0]);
+    }
+  });
+
+  // Browse button triggers file input
+  els.browseBtn.addEventListener('click', () => {
+    els.modelFileInput.click();
+  });
+
+  els.modelFileInput.addEventListener('change', () => {
+    const files = els.modelFileInput.files;
+    if (files.length) {
+      handleModelUpload(files[0]);
+      els.modelFileInput.value = ''; // reset
+    }
+  });
+}
+
+function handleModelUpload(file) {
+  if (!file.name.endsWith('.pt')) {
+    showUploadAlert('Only PyTorch weights (.pt) files are allowed.', 'error');
+    return;
+  }
+
+  // Reset UI
+  els.uploadProgressContainer.style.display = 'block';
+  els.uploadProgressBar.style.width = '0%';
+  els.uploadProgressPercent.textContent = '0%';
+  els.uploadStatusText.textContent = 'Uploading ' + file.name + '...';
+  els.uploadMsg.style.display = 'none';
+
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/api/model/upload', true);
+
+  // Track progress
+  xhr.upload.addEventListener('progress', e => {
+    if (e.lengthComputable) {
+      const percentComplete = Math.round((e.loaded / e.total) * 100);
+      els.uploadProgressBar.style.width = percentComplete + '%';
+      els.uploadProgressPercent.textContent = percentComplete + '%';
+      if (percentComplete === 100) {
+        els.uploadStatusText.textContent = 'Saving file on Pi (processing)…';
+      }
+    }
+  });
+
+  // Response handler
+  xhr.onload = () => {
+    els.uploadProgressContainer.style.display = 'none';
+    if (xhr.status === 200) {
+      const resp = JSON.parse(xhr.responseText);
+      showUploadAlert(resp.message || 'Model uploaded successfully!', 'success');
+      updateModelInfo();
+    } else {
+      let errMsg = 'Upload failed.';
+      try {
+        const resp = JSON.parse(xhr.responseText);
+        errMsg = resp.detail || errMsg;
+      } catch (err) {}
+      showUploadAlert(errMsg, 'error');
+    }
+  };
+
+  xhr.onerror = () => {
+    els.uploadProgressContainer.style.display = 'none';
+    showUploadAlert('A network error occurred during upload.', 'error');
+  };
+
+  xhr.send(formData);
+}
+
+function showUploadAlert(text, type) {
+  els.uploadMsg.textContent = text;
+  els.uploadMsg.className = 'upload-alert upload-alert--' + type;
+  els.uploadMsg.style.display = 'block';
+}
 
 // ── Polling ───────────────────────────────────────────────────
 refreshAll();
