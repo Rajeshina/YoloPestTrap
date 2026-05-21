@@ -25,6 +25,7 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 class CameraConfig:
     width: int = 1280
     height: int = 1280
+    zoom: float = 1.0
     fps: int = 10
     rotation: int = 0
     awb_mode: str = "auto"
@@ -39,7 +40,11 @@ class InferenceConfig:
     iou_threshold: float = 0.45
     class_labels: List[str] = field(default_factory=lambda: ["good", "bad"])
     check_interval_seconds: float = 5.0
+    motion_sensitivity: int = 500
     use_gpu: bool = False
+    bad_bugs: List[str] = field(default_factory=lambda: ["Aphids", "Tree borer", "White fly", "bad"])
+    led_pin: int = 23
+    led_glow_duration_seconds: float = 3.0
 
     @property
     def abs_model_path(self) -> Path:
@@ -102,7 +107,18 @@ def load_config(config_path: str | None = None) -> AppConfig:
 
     camera = CameraConfig(**raw.get("camera", {}))
     inference = InferenceConfig(**raw.get("inference", {}))
-    storage = StorageConfig(**raw.get("storage", {}))
+    
+    storage_raw = raw.get("storage", {})
+    import sys
+    if sys.platform == "darwin":
+        for key in ["base_dir", "image_dir", "db_path", "log_dir"]:
+            val = storage_raw.get(key)
+            if val and val.startswith("/home/"):
+                parts = val.split("/home/", 1)[1].split("/", 1)
+                suffix = parts[1] if len(parts) > 1 else parts[0]
+                storage_raw[key] = str(_PROJECT_ROOT / suffix)
+
+    storage = StorageConfig(**storage_raw)
     server = ServerConfig(**raw.get("server", {}))
 
     return AppConfig(

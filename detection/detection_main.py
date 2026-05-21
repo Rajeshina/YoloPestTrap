@@ -40,6 +40,7 @@ from detection.camera import Camera, CameraError
 from detection.database import init_db, insert_detection
 from detection.inferencer import Inferencer
 from detection.storage import StorageManager
+from detection.led_controller import LEDController
 
 
 # ---------------------------------------------------------------------------
@@ -109,23 +110,26 @@ def run() -> None:
     )
     inferencer = Inferencer(cfg.inference)
     camera = Camera(cfg.camera)
+    led_controller = LEDController(pin=cfg.inference.led_pin)
 
     # ----- Main loop -------------------------------------------------------
-    # Motion detection threshold (0.5% of total pixels changed)
-    total_pixels = cfg.camera.width * cfg.camera.height
-    motion_thresh_pixels = total_pixels * 0.005
     prev_gray = None
+    last_check_time = 0.0
 
     try:
         for frame in camera.stream():
             if _shutdown_requested:
                 break
 
-            # --- Cool Running Timer ---
-            # Sleep here to ensure we only check once every N seconds
-            time.sleep(cfg.inference.check_interval_seconds)
+            # 1. Rate Limiting (Cool Running)
+            # Ensure at least N seconds have passed since the last check
+            current_time = time.time()
+            if current_time - last_check_time < cfg.inference.check_interval_seconds:
+                continue
+            
+            last_check_time = current_time
 
-            # 1. Ultra-fast Motion Detection (saves CPU)
+            # 2. Sensitive Motion Check
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
             gray = cv2.GaussianBlur(gray, (21, 21), 0)
 
@@ -136,32 +140,26 @@ def run() -> None:
             frame_diff = cv2.absdiff(prev_gray, gray)
             _, thresh = cv2.threshold(frame_diff, 25, 255, cv2.THRESH_BINARY)
             changed_pixels = cv2.countNonZero(thresh)
-
-            # Always update prev_gray so we track moving objects properly
             prev_gray = gray
 
-            if changed_pixels < motion_thresh_pixels:
-                # No movement detected, skip heavy YOLO inference
-                continue
+            if changed_pixels > cfg.inference.motion_sensitivity:
+                # 3. Motion Captured for observability
+                logger.info("MOTION (%d px) -> Saved", changed_pixels)
+                img_path = storage.save_image(frame, "motion", 1.0)
+                insert_detection(cfg.storage.db_path, "motion", 1.0, img_path)
 
-            # 2. Motion detected! Run YOLO
+            # 4. YOLO Classification (Always run every second)
             detections = inferencer.infer(frame)
-
             for det in detections:
                 img_path = storage.save_image(det.cropped, det.label, det.confidence)
-                row_id = insert_detection(
-                    db_path=cfg.storage.db_path,
-                    label=det.label,
-                    confidence=det.confidence,
-                    image_path=img_path,
-                )
-                logger.info(
-                    "DETECTION id=%-5d  label=%-6s  conf=%.2f  img=%s",
-                    row_id,
-                    det.label.upper(),
-                    det.confidence,
-                    Path(img_path).name if img_path else "none",
-                )
+                insert_detection(cfg.storage.db_path, det.label, det.confidence, img_path)
+                logger.info("  └─ AI FOUND: %s (%.2f conf)", det.label.upper(), det.confidence)
+                
+                # Activate LED for bad bug detections
+                is_bad = det.label.lower() in [b.lower() for b in cfg.inference.bad_bugs]
+                if is_bad:
+                    logger.info("🚨 BAD BUG DETECTED (%s)! Activating LED alert.", det.label.upper())
+                    led_controller.glow_for_duration(cfg.inference.led_glow_duration_seconds)
 
     except CameraError as exc:
         logger.critical("Unrecoverable camera error: %s", exc)
@@ -171,6 +169,7 @@ def run() -> None:
         sys.exit(1)
     finally:
         camera.stop()
+        led_controller.cleanup()
         logger.info("Detection engine stopped.")
 
 

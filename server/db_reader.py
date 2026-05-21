@@ -16,8 +16,8 @@ def _connect(db_path: str) -> sqlite3.Connection:
     return conn
 
 
-def get_summary(db_path: str) -> dict[str, Any]:
-    """Total detections, per-label counts, and today's count."""
+def get_summary(db_path: str, bad_bugs: list[str] | None = None) -> dict[str, Any]:
+    """Total detections, per-label counts, today's count, and good/bad aggregates."""
     try:
         with _connect(db_path) as conn:
             total = conn.execute("SELECT COUNT(*) FROM detections").fetchone()[0]
@@ -25,6 +25,19 @@ def get_summary(db_path: str) -> dict[str, Any]:
                 "SELECT label, COUNT(*) as cnt FROM detections GROUP BY label"
             ).fetchall()
             counts = {r["label"]: r["cnt"] for r in rows}
+
+            # Map the multi-class counts to the simplified good vs bad categories
+            if bad_bugs is not None:
+                bad_lower = {b.lower() for b in bad_bugs}
+                bad_cnt = 0
+                good_cnt = 0
+                for label, cnt in counts.items():
+                    if label.lower() in bad_lower:
+                        bad_cnt += cnt
+                    elif label.lower() != "motion":
+                        good_cnt += cnt
+                counts["good"] = good_cnt
+                counts["bad"] = bad_cnt
 
             today = conn.execute(
                 "SELECT COUNT(*) FROM detections WHERE date(timestamp) = date('now')"
@@ -45,10 +58,11 @@ def get_summary(db_path: str) -> dict[str, Any]:
             "total": total,
             "today": today,
             "counts": counts,
+            "bad_bugs": bad_bugs or [],
             "hourly_trend": [{"hour": r["hour"], "count": r["cnt"]} for r in trend],
         }
     except Exception as exc:
-        return {"error": str(exc), "total": 0, "today": 0, "counts": {}, "hourly_trend": []}
+        return {"error": str(exc), "total": 0, "today": 0, "counts": {}, "bad_bugs": [], "hourly_trend": []}
 
 
 def get_recent(db_path: str, limit: int = 20) -> list[dict[str, Any]]:

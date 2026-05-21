@@ -515,6 +515,7 @@ body {
 
 .tag-good { background: var(--green-dim);  color: var(--green); }
 .tag-bad  { background: var(--red-dim);    color: var(--red);   }
+.tag-motion { background: hsl(45, 50%, 18%); color: var(--yellow); }
 
 .gallery-ts {
   font-size: 0.65rem;

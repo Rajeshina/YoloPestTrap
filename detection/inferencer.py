@@ -60,15 +60,9 @@ class Inferencer:
 
     def infer(self, frame: np.ndarray) -> List[DetectionResult]:
         """
-        Run inference on a BGR frame.  Skips frames based on
-        inference_every_n_frames to reduce CPU load.
-
-        Returns an empty list for skipped frames or when no objects detected.
+        Run inference on a BGR frame. 
+        Returns an empty list when no objects detected.
         """
-        self._frame_counter += 1
-        if self._frame_counter % self._cfg.inference_every_n_frames != 0:
-            return []
-
         if not _YOLO_AVAILABLE or self._model is None:
             return self._simulate()
 
@@ -121,12 +115,21 @@ class Inferencer:
 
                 # Map class index to label
                 labels = self._cfg.class_labels
-                label = labels[cls_id] if cls_id < len(labels) else f"class_{cls_id}"
+                label = labels[cls_id] if cls_id < len(labels) else f"OBJ_{cls_id}"
 
-                # Crop the detected region
-                crop = frame[max(0, y1):y2, max(0, x1):x2]
-                if crop.size == 0:
-                    crop = frame  # fallback to full frame
+                # Draw on a copy of the crop so we don't ruin the original frame
+                crop = frame[max(0, y1):y2, max(0, x1):x2].copy()
+                if crop.size > 0:
+                    # Draw a bright green box and label on the crop
+                    color = (0, 255, 0) if "good" in label.lower() else (0, 0, 255)
+                    if "motion" in label.lower() or "obj" in label.lower():
+                        color = (255, 255, 0) # Yellow for others
+                    
+                    cv2.rectangle(crop, (0, 0), (crop.shape[1]-1, crop.shape[0]-1), color, 2)
+                    cv2.putText(crop, f"{label} {conf:.2f}", (5, 20), 
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
+                else:
+                    crop = frame # fallback
 
                 detections.append(
                     DetectionResult(

@@ -48,17 +48,25 @@ def insert_detection(
     confidence: float,
     image_path: Optional[str] = None,
 ) -> int:
-    """Insert one detection record.  Returns the new row id."""
+    """Insert one detection record. Returns the new row id."""
+    db_file = Path(db_path)
+    if not db_file.parent.exists():
+        db_file.parent.mkdir(parents=True, exist_ok=True)
+
     sql = """
         INSERT INTO detections (label, confidence, image_path)
         VALUES (?, ?, ?)
     """
-    with sqlite3.connect(db_path) as conn:
-        cursor = conn.execute(sql, (label, round(confidence, 4), image_path))
-        conn.commit()
-        row_id = cursor.lastrowid
-    logger.debug("Inserted detection id=%s label=%s conf=%.2f", row_id, label, confidence)
-    return row_id
+    try:
+        with sqlite3.connect(db_path) as conn:
+            cursor = conn.execute(sql, (label, round(confidence, 4), image_path))
+            conn.commit()
+            row_id = cursor.lastrowid
+        logger.debug("Inserted detection id=%s label=%s conf=%.2f", row_id, label, confidence)
+        return row_id
+    except Exception as exc:
+        logger.error("DATABASE ERROR: Could not save detection to %s: %s", db_path, exc)
+        return -1
 
 
 def mark_for_cleanup(db_path: str, image_paths: list[str], keep_obs: bool = False) -> None:

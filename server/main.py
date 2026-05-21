@@ -75,12 +75,18 @@ async def api_status():
 @app.get("/api/stats", tags=["data"])
 async def api_stats():
     """Total detections, per-label counts, today's count, hourly trend."""
-    return get_summary(cfg.storage.db_path)
+    return get_summary(cfg.storage.db_path, bad_bugs=cfg.inference.bad_bugs)
+
+
+@app.get("/api/detections", tags=["data"])
+async def api_detections(limit: int = 5):
+    """Return the last 5 detection records from the DB."""
+    return get_recent(cfg.storage.db_path, limit)
 
 
 @app.get("/api/recent", tags=["data"])
-async def api_recent(limit: int = Query(default=20, ge=1, le=200)):
-    """Most recent N detection records."""
+async def api_recent(limit: int = Query(default=5, ge=1, le=200)):
+    """Most recent 5 detection records."""
     return {"detections": get_recent(cfg.storage.db_path, limit=limit)}
 
 
@@ -92,7 +98,6 @@ async def api_recent(limit: int = Query(default=20, ge=1, le=200)):
 async def api_logs(lines: int = Query(default=cfg.server.default_log_lines, ge=10, le=500)):
     """
     Return the last N lines from detection.log.
-    Uses `tail` for minimal memory use — never loads the whole file.
     """
     log_file = Path(cfg.storage.log_dir) / "detection.log"
     if not log_file.exists():

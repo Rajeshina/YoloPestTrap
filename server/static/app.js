@@ -8,6 +8,7 @@
 
 // ── Config ────────────────────────────────────────────────────
 const POLL_INTERVAL_MS = 5000;
+let badBugsList = ['bad', 'aphids', 'tree borer', 'white fly'];
 
 // ── DOM refs ──────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
@@ -154,6 +155,10 @@ function setMeter(fillEl, valEl, pct) {
 async function updateStats() {
   const data = await apiFetch('/api/stats');
 
+  if (data.bad_bugs) {
+    badBugsList = data.bad_bugs.map(b => b.toLowerCase());
+  }
+
   els.kpiTotal.textContent = data.total ?? '—';
   els.kpiToday.textContent = `${data.today ?? 0} today`;
 
@@ -166,8 +171,12 @@ async function updateStats() {
 async function updateGallery() {
   const [statsData, recentData] = await Promise.all([
     apiFetch('/api/stats'),
-    apiFetch('/api/recent?limit=30'),
+    apiFetch('/api/recent?limit=5'),
   ]);
+
+  if (statsData.bad_bugs) {
+    badBugsList = statsData.bad_bugs.map(b => b.toLowerCase());
+  }
 
   const detections = recentData.detections || [];
   els.galleryCount.textContent = `${detections.length} most recent detections`;
@@ -181,7 +190,14 @@ async function updateGallery() {
     const fname   = d.image_path ? d.image_path.split('/').pop() : null;
     const imgSrc  = fname ? `/api/images/${encodeURIComponent(fname)}` : '';
     const label   = (d.label || 'unknown').toLowerCase();
-    const tagCls  = label === 'good' ? 'tag-good' : 'tag-bad';
+    
+    let tagCls = 'tag-good';
+    if (badBugsList.includes(label)) {
+      tagCls = 'tag-bad';
+    } else if (label === 'motion') {
+      tagCls = 'tag-motion';
+    }
+    
     const ts      = d.timestamp ? d.timestamp.substring(0, 19) : '';
     const conf    = d.confidence != null ? (d.confidence * 100).toFixed(0) + '%' : '';
 

@@ -3,9 +3,9 @@
 # ============================================================
 
 camera:
-  width: 600
-  height: 400
-  fps: 3
+  width: 2592
+  height: 1944
+  fps: 5
   rotation: 0
   awb_mode: auto
   reconnect_delay: 5
@@ -19,12 +19,29 @@ inference:
   iou_threshold: 0.45
   # Class labels in training order (index 0, 1, ...)
   class_labels:
-    - good
-    - bad
-  # Force the system to sleep between checks (seconds)
-  # Excellent for slow-moving pests and ultra-cool CPU running
-  check_interval_seconds: 5.0
+    - Aphids
+    - Bee
+    - Hover fly
+    - Lady bird beetle
+    - Liwssii
+    - Tree borer
+    - White fly
+  # Faster check for better responsiveness (1 second)
+  check_interval_seconds: 1.0
+  # How many pixels must change to trigger a "motion" capture? 
+  # Lower = more sensitive. 500 is very sensitive.
+  motion_sensitivity: 500
   use_gpu: false
+  # List of labels considered "bad bugs" (pests) that trigger the LED alert
+  bad_bugs:
+    - Aphids
+    - Tree borer
+    - White fly
+    - bad
+  # GPIO BCM pin connected to physical pin 16
+  led_pin: 23
+  # Duration in seconds for the LED indicator to glow upon detection
+  led_glow_duration_seconds: 3.0
 
 storage:
   base_dir: /home/admin/pest_trap
