@@ -34,9 +34,6 @@ inference:
   # List of labels considered "bad bugs" (pests) that trigger the LED alert
   bad_bugs:
     - Aphids
-    - Bee
-    - Hover fly
-    - Lady bird beetle
     - Liwssii
     - Tree borer
     - White fly

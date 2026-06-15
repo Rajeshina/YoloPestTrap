@@ -316,7 +316,6 @@ async function refreshAll() {
   }
   if (activeSection === 'model') {
     tasks.push(updateModelInfo().catch(e => console.warn('model:', e)));
-    tasks.push(updateConfigFields().catch(e => console.warn('config:', e)));
   }
 
   await Promise.allSettled(tasks);
@@ -463,6 +462,12 @@ function showUploadAlert(text, type) {
 // ── Config Parameters API ──────────────────────────────────────
 async function updateConfigFields() {
   try {
+    // Skip updating inputs if the user is currently editing/focusing on any of them
+    const inputs = [els.configFps, els.configSensitivity, els.configCooldown, els.configConfidence];
+    if (inputs.some(input => input && document.activeElement === input)) {
+      return;
+    }
+    
     const data = await apiFetch('/api/config');
     if (els.configFps) els.configFps.value = data.fps;
     if (els.configSensitivity) els.configSensitivity.value = data.motion_sensitivity;
