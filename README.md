@@ -14,14 +14,42 @@ This guide will show you how to configure, deploy, and monitor your PestTrap sys
 
 ---
 
-### Step 1: Find your Raspberry Pi's IP Address
-To send code to your Pi, you need to know its network address:
-1. Turn on your Raspberry Pi.
-2. Open the terminal on your Pi and run:
+### Step 1: Find your Raspberry Pi's IP Address (Headless Setup)
+Since the Raspberry Pi is headless (no monitor, keyboard, or mouse connected), you can discover its IP address directly from your laptop using one of the following methods:
+
+#### Method A: Ping the Local Hostname (mDNS)
+If your Pi is connected to the same network, its default local hostname is usually discoverable. Open a terminal on your laptop and run:
+```bash
+ping raspberrypi.local
+```
+*(If you customized the Pi's hostname during OS flashing, replace `raspberrypi` with your hostname, e.g. `ping customname.local`)*. The output will reveal the Pi's IP address.
+
+#### Method B: Check the Router Admin Dashboard
+1. Log in to your router's administrative page (usually at `192.168.1.1`, `192.168.0.1`, or `192.168.68.1`).
+2. Navigate to the **DHCP Client List**, **Device Map**, or **Connected Devices** section.
+3. Look for a device named `raspberrypi` to find its assigned IP.
+
+#### Method C: Search the Laptop's ARP Cache
+If your laptop has recently communicated on the network, it stores local MAC-to-IP mappings. Run:
+```bash
+arp -a
+```
+Look for IP addresses associated with Raspberry Pi MAC addresses, which typically start with:
+* `b8:27:eb`
+* `dc:a6:32`
+* `e4:5f:01`
+
+#### Method D: Network Scan (using `nmap`)
+If you have `nmap` installed on your laptop, you can scan your local subnet:
+1. Get your laptop's current IP:
    ```bash
-   hostname -I
+   ipconfig getifaddr en0  # (Use en1/en2 if using a USB-Ethernet adapter)
    ```
-3. Copy the first IP address listed (e.g., `raspberrypi.local`).
+2. Scan the subnet (replace `192.168.1` with your subnet prefix):
+   ```bash
+   nmap -sn 192.168.1.0/24
+   ```
+   Look for entries manufactured by the *Raspberry Pi Foundation*.
 
 ---
 
