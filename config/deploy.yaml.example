@@ -1,10 +1,10 @@
 # config/deploy.yaml.example
-# Copy this to config/deploy.yaml and fill in your Pi's details.
-# config/deploy.yaml is git-ignored — never commit credentials.
+# Optional alternative to .env — copy this to config/deploy.yaml and fill in your Pi's details.
+# config/deploy.yaml is git-ignored — NEVER commit credentials.
 
-host: 192.168.1.100       # Pi IP or raspberrypi.local
-user: pi
-password: raspberry        # Leave blank if using key_path
-key_path:                  # e.g. ~/.ssh/id_rsa (leave blank if using password)
-remote_path: /home/pi/pest_trap
-server_port: 8000
+host: raspberrypi.local       # Pi IP or hostname (e.g. raspberrypi.local)
+user: your_username
+password: your_password_here  # Leave blank if using key_path
+key_path:                     # e.g. ~/.ssh/id_rsa (leave blank if using password)
+remote_path: /home/your_username/pest_trap
+server_port: 8085

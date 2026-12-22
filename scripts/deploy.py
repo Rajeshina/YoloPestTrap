@@ -3,23 +3,25 @@ scripts/deploy.py
 ------------------
 SSH deployment tool for YoloPestTrap.
 
-Reads credentials from config/deploy.yaml (git-ignored).
+Reads credentials from environment variables, .env (git-ignored), or
+config/deploy.yaml (git-ignored).
 Steps:
   1. Connect via SSH
   2. Create remote directory structure
-  3. Rsync source files (excludes images/, database/, logs/, train/)
+  3. SFTP source files (excludes images/, database/, logs/, .env*, deploy.yaml)
   4. pip install -r requirements.txt on remote
-  5. Restart services via manage.sh
+  5. Restart services via systemd
   6. HTTP health-check the web server port
 
 Usage::
     python scripts/deploy.py
-    python scripts/deploy.py --dry-run      # show rsync command only
+    python scripts/deploy.py --dry-run
 """
 from __future__ import annotations
 
 import argparse
 import os
+import shlex
 import sys
 import time
 from pathlib import Path
@@ -41,34 +43,19 @@ except ImportError:
     print("    ./scripts/setup_local.sh")
     sys.exit(1)
 
-import yaml
-
 # ── Paths ────────────────────────────────────────────────────
 _SCRIPT_DIR   = Path(__file__).resolve().parent
 _PROJECT_ROOT = _SCRIPT_DIR.parent
-_DEPLOY_CFG   = _PROJECT_ROOT / "config" / "deploy.yaml"
+if str(_SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
+
+from deploy_config import load_deploy_config, ssh_connect
 
 
-# ── Load deploy config ────────────────────────────────────────
-def load_deploy_cfg() -> dict:
-    if not _DEPLOY_CFG.exists():
-        print(f"❌  {_DEPLOY_CFG} not found.\nCreate it from config/deploy.yaml.example")
-        sys.exit(1)
-    with open(_DEPLOY_CFG) as f:
-        return yaml.safe_load(f) or {}
-
-
-# ── SSH helpers ───────────────────────────────────────────────
-def ssh_connect(host: str, user: str, password: str | None, key_path: str | None) -> paramiko.SSHClient:
-    client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    kwargs: dict = dict(hostname=host, username=user, timeout=15)
-    if key_path:
-        kwargs["key_filename"] = str(Path(key_path).expanduser())
-    elif password:
-        kwargs["password"] = password
-    client.connect(**kwargs)
-    return client
+def _sudo_cmd(command: str, password: str | None) -> str:
+    if password:
+        return f"echo {shlex.quote(password)} | sudo -S {command}"
+    return f"sudo -n {command}"
 
 
 def ssh_exec(client: paramiko.SSHClient, cmd: str, check: bool = True, timeout: int = 120) -> tuple[str, str]:
@@ -120,18 +107,24 @@ def sftp_upload(ssh_client: paramiko.SSHClient, remote_path: str) -> None:
     sftp = ssh_client.open_sftp()
     
     excludes = {
-        "images", "database", "logs", "__pycache__", ".git", 
-        ".env", "config/deploy.yaml", "venv", ".DS_Store"
+        "images", "database", "logs", "__pycache__", ".git",
+        ".env", "venv", ".DS_Store"
+    }
+    exclude_relpaths = {
+        "config/deploy.yaml",
     }
 
     print("  📦  Syncing files via SFTP (smart mode)...")
-    
+
     def recursive_upload(local_dir, remote_dir):
         for item in os.listdir(local_dir):
-            if item in excludes:
+            if item in excludes or (item.startswith(".env.") and item != ".env.example"):
                 continue
-            
+
             local_item = os.path.join(local_dir, item)
+            rel_path = os.path.relpath(local_item, str(_PROJECT_ROOT)).replace("\\", "/")
+            if rel_path in exclude_relpaths:
+                continue
             remote_item = os.path.join(remote_dir, item).replace("\\", "/")
             
             if os.path.isdir(local_item):
@@ -183,13 +176,12 @@ def http_health_check(host: str, port: int, retries: int = 5) -> bool:
 
 # ── Main ──────────────────────────────────────────────────────
 def deploy(dry_run: bool = False, clean: bool = False) -> None:
-    cfg       = load_deploy_cfg()
-    host      = cfg.get("host", "raspberrypi.local")
-    user      = cfg.get("user", "pi")
+    cfg       = load_deploy_config(require_credentials=True)
+    host      = cfg["host"]
+    user      = cfg["user"]
     password  = cfg.get("password")
-    key_path  = cfg.get("key_path")
-    remote    = cfg.get("remote_path", "/home/admin/pest_trap")
-    port      = cfg.get("server_port", 8085)
+    remote    = cfg["remote_path"]
+    port      = cfg["server_port"]
 
     print(f"\n🚀  Deploying YoloPestTrap → {user}@{host}:{remote}\n")
 
@@ -200,7 +192,7 @@ def deploy(dry_run: bool = False, clean: bool = False) -> None:
     # 1. SSH connect
     print(f"  🔌  Connecting via SSH...")
     try:
-        client = ssh_connect(host, user, password, key_path)
+        client = ssh_connect(cfg)
     except Exception as exc:
         print(f"❌  SSH connection failed: {exc}")
         sys.exit(1)
@@ -214,7 +206,10 @@ def deploy(dry_run: bool = False, clean: bool = False) -> None:
 
     # 4. Install System & Python dependencies
     print("  📦  Ensuring system dependencies (libcap-dev, ufw)...")
-    sudo_cmd = f"echo {password} | sudo -S apt-get install -y -q libcap-dev ufw && echo {password} | sudo -S ufw allow {port}/tcp"
+    sudo_cmd = " && ".join([
+        _sudo_cmd("apt-get install -y -q libcap-dev ufw", password),
+        _sudo_cmd(f"ufw allow {port}/tcp", password),
+    ])
     ssh_exec(client, sudo_cmd)
 
     if clean:
@@ -243,12 +238,12 @@ def deploy(dry_run: bool = False, clean: bool = False) -> None:
 
     # 7. Update, enable & restart Systemd services
     print("  🔄  Updating, enabling & restarting Systemd services...")
-    systemd_cmd = (
-        f"echo {password} | sudo -S cp {remote}/systemd/*.service /etc/systemd/system/ && "
-        f"echo {password} | sudo -S systemctl daemon-reload && "
-        f"echo {password} | sudo -S systemctl enable pest-trap-detection pest-trap-server && "
-        f"echo {password} | sudo -S systemctl restart pest-trap-detection pest-trap-server"
-    )
+    systemd_cmd = " && ".join([
+        _sudo_cmd(f"cp {remote}/systemd/*.service /etc/systemd/system/", password),
+        _sudo_cmd("systemctl daemon-reload", password),
+        _sudo_cmd("systemctl enable pest-trap-detection pest-trap-server", password),
+        _sudo_cmd("systemctl restart pest-trap-detection pest-trap-server", password),
+    ])
     out_sys, err_sys = ssh_exec(client, systemd_cmd)
     if out_sys:
         print(f"     {out_sys}")
